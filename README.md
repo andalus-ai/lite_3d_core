@@ -1,39 +1,56 @@
-<!--
-This README describes the package. If you publish this package to pub.dev,
-this README's contents appear on the landing page for your package.
+# Lite 3D Core
 
-For information about how to write a good package README, see the guide for
-[writing package pages](https://dart.dev/tools/pub/writing-package-pages).
+## Compatibility Assessment
+* Reusable - Can be used for any 3D application (games, visualization, AR/VR)
+* Testable - No chart dependencies, pure 3D engine
+* Performance-focused - Optimized for general 3D rendering
+* Plugin-ready - Can be extended with custom backends
 
-For general information about developing packages, see the Dart guide for
-[creating packages](https://dart.dev/guides/libraries/create-packages)
-and the Flutter guide for
-[developing packages and plugins](https://flutter.dev/to/develop-packages).
--->
+## Conclusion
 
-TODO: Put a short description of the package here that helps potential users
-know whether this package might be useful for them.
+1. **Production-ready rendering** with PBR, IBL, and post-processing
+2. **Performance optimizations** (instancing, LOD, GPU acceleration)
+3. **Advanced features** (physics, audio, custom shaders)
+4. **Cross-platform support** (iOS, Android, Web, Desktop)
 
-## Features
 
-TODO: List what your package can do. Maybe include images, gifs, or videos.
+## Architecture
 
-## Getting started
-
-TODO: List prerequisites and provide or point to information on how to
-start using the package.
-
-## Usage
-
-TODO: Include short and useful examples for package users. Add longer examples
-to `/example` folder.
-
-```dart
-const like = 'sample';
-```
-
-## Additional information
-
-TODO: Tell users more about the package: where to find more information, how to
-contribute to the package, how to file issues, what response they can expect
-from the package authors, and more.
+┌─────────────────────────────────────────────────────────────┐
+│                    tenun_3d_core                           │
+│              (Chart-specific logic)                        │
+│  - Chart compilers (Bar, Pie, Line, Scatter)              │
+│  - Layout engines (Cartesian, Polar, Geo, Force)          │
+│  - Data binding & interactions                            │
+│  - Chart materials (Heatmap, Gradient)                    │
+└─────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────┐
+│                        3d_core                             │
+│          (Lightweight, chart-optimized core)               │
+│  - Scene graph (Node3D, Scene3D)                          │
+│  - Mesh builders (cuboid, sphere, pieSlice, tubeSegment)  │
+│  - Materials (PBR, Unlit, Wireframe)                     │
+│  - Camera (Orbit, Perspective)                            │
+│  - Lighting (Ambient, Directional, Point, Spot)           │
+│  - Animation (Keyframes, Tracks, Clips)                  │
+│  - GLB/GLTF export (Direct, optimized)                    │
+│  - Geometry cache & instancing support                    │
+│  - ECS foundation (World, Entity, Components)             │
+└─────────────────────────────────────────────────────────────┘
+                              │
+            ┌─────────────────┼─────────────────┐
+            │                 │                 │
+            ▼                 ▼                 ▼
+┌───────────────────┐ ┌──────────────┐ ┌──────────────────┐
+│  FlutterScene     │ │  Three.js    │ │  WebGPU          │
+│  Adapter          │ │  Adapter     │ │  Adapter         │
+│  (flutter_scene)  │ │  (Web)       │ │  (Future)        │
+└───────────────────┘ └──────────────┘ └──────────────────┘
+            │                 │                 │
+            ▼                 ▼                 ▼
+┌───────────────────┐ ┌──────────────┐ ┌──────────────────┐
+│  flutter_scene    │ │   three.js   │ │   WebGPU/        │
+│  (Advanced GPU)   │ │  (WebGL)     │ │   Vulkan/Metal   │
+└───────────────────┘ └──────────────┘ └──────────────────┘
