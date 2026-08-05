@@ -1,0 +1,23 @@
+name: lite_3d_core
+description: A lightweight, platform-agnostic 3D engine core with scene graph, materials, and GLTF export.
+version: 0.1.0
+homepage: https://www.linkedin.com/in/bhangun-hartani-b3859821/
+
+environment:
+  sdk: ^3.12.2
+  flutter: ">=1.17.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+# For information on the generic Dart part of this file, see the
+# following page: https://dart.dev/tools/pub/pubspec
+
+# The following section is specific to Flutter packages.
+flutter:
