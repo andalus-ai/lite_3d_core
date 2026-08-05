@@ -1,14 +1,14 @@
 import 'dart:math' as math;
 
 import 'mesh_data.dart';
-import 'vec_3d.dart';
+import 'orient_mesh.dart';
 import 'vec_3d.dart';
 
 /// Procedural mesh generators. Each chart primitive maps to one of these,
 /// matching the "Bar -> Cube Mesh" style pipeline from the architecture
-/// note. Only the box (bar) and a flat ground plane are implemented here;
-/// pie/line/scatter meshes (cylinder segment / tube / sphere) are natural
-/// follow-ups using the same pattern — see the README.
+/// note — a bar is `cuboid`, a pie slice is `pieSlice`, a globe is
+/// `sphere`, a ribbon (area/streamgraph fill) is `ribbonStrip`, a filled
+/// polygon (radar fill) is `fan`, and so on.
 ///
 /// The box uses 24 vertices (4 per face) rather than 8, so every face gets
 /// its own flat normal instead of averaged vertex normals — this is what
@@ -321,6 +321,91 @@ class MeshBuilder {
     return MeshData(positions: positions, normals: normals, indices: indices);
   }
 
+  /// A quad strip connecting [topPoints] down to [bottomPoints] (same
+  /// length, paired index-for-index) — the filled wall under a line, used
+  /// by the area and streamgraph charts. Each quad gets its own flat
+  /// normal computed directly from its own two edges (`cross(tl-bl,
+  /// tr-bl)`, matching triangle `(bl, tl, tr)`) rather than an assumed
+  /// constant direction, since a ribbon can curve along an arbitrary path
+  /// — there's no single "outward" the way there is for a sphere or a
+  /// radially-symmetric wedge. Materials for these should generally set
+  /// [Material3D.doubleSided] true, since which side ends up "front"
+  /// depends on the path's direction and isn't worth constraining the
+  /// caller to get right.
+  static MeshData ribbonStrip({
+    required List<Vec3> topPoints,
+    required List<Vec3> bottomPoints,
+  }) {
+    assert(
+      topPoints.length == bottomPoints.length,
+      'ribbonStrip needs one bottom point per top point',
+    );
+    final positions = <double>[];
+    final normals = <double>[];
+    final indices = <int>[];
+
+    int addVertex(Vec3 p, Vec3 n) {
+      final idx = positions.length ~/ 3;
+      positions.addAll(p.toList());
+      normals.addAll(n.toList());
+      return idx;
+    }
+
+    for (var i = 0; i < topPoints.length - 1; i++) {
+      final bl = bottomPoints[i];
+      final tl = topPoints[i];
+      final tr = topPoints[i + 1];
+      final br = bottomPoints[i + 1];
+      final normal = (tl - bl).cross(tr - bl).normalized();
+      final a = addVertex(bl, normal);
+      final b = addVertex(tl, normal);
+      final c = addVertex(tr, normal);
+      final d = addVertex(br, normal);
+      indices.addAll([a, b, c, a, c, d]);
+    }
+
+    return MeshData(positions: positions, normals: normals, indices: indices);
+  }
+
+  /// A flat filled polygon fanning from [center] to consecutive pairs of
+  /// [rim] points — the radar chart's fill. [closed] wraps the last rim
+  /// point back to the first (a full polygon); set it `false` for an open
+  /// wedge. Winding for triangle `(rim[i], center, rim[i+1])` matches
+  /// [pieSlice]'s already-verified degenerate-inner-radius-zero case
+  /// (`quad(outer[i], inner[i], inner[i+1], outer[i+1])` with `inner`
+  /// collapsed to a single point reduces to exactly this triangle), rather
+  /// than the more obvious-looking `(center, rim[i], rim[i+1])` — that
+  /// ordering is backwards and was caught by [ribbonStrip]/[fan]'s entry
+  /// in the verification harness before it shipped, not by inspection.
+  static MeshData fan({
+    required Vec3 center,
+    required List<Vec3> rim,
+    bool closed = true,
+  }) {
+    final positions = <double>[];
+    final normals = <double>[];
+    final indices = <int>[];
+
+    int addVertex(Vec3 p, Vec3 n) {
+      final idx = positions.length ~/ 3;
+      positions.addAll(p.toList());
+      normals.addAll(n.toList());
+      return idx;
+    }
+
+    final segments = closed ? rim.length : rim.length - 1;
+    for (var i = 0; i < segments; i++) {
+      final next = (i + 1) % rim.length;
+      final normal = (center - rim[i]).cross(rim[next] - rim[i]).normalized();
+      final a = addVertex(rim[i], normal);
+      final b = addVertex(center, normal);
+      final c = addVertex(rim[next], normal);
+      indices.addAll([a, b, c]);
+    }
+
+    return MeshData(positions: positions, normals: normals, indices: indices);
+  }
+
   /// Builds an orthonormal `(right, forward)` pair perpendicular to [up]
   /// (which must already be unit length) — the "pick any perpendicular
   /// axis" step shared by every mesh here that orients something along an
@@ -486,22 +571,4 @@ class MeshBuilder {
       rotation: quaternionFromUp(up),
     );
   }
-}
-
-/// A mesh generated upright in its own local space, plus the translation
-/// and (optional) rotation needed to place it in the scene — everything
-/// [radialPin] and [tubeSegment]'s callers need to build a [Node3D]
-/// directly, without baking the transform into vertex data themselves.
-class OrientedMesh {
-  const OrientedMesh({
-    required this.mesh,
-    required this.translation,
-    required this.rotation,
-  });
-
-  final MeshData mesh;
-  final Vec3 translation;
-
-  /// glTF quaternion `[x, y, z, w]`, or `null` for no rotation.
-  final List<double>? rotation;
 }

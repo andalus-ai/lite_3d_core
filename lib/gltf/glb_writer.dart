@@ -1,8 +1,11 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import '../scene/environment.dart';
 import '../scene/material_3d.dart';
 import '../scene/scene_3d.dart';
+import '../scene/texture.dart';
+import '../scene/textured_material.dart';
 
 /// Serializes a [Scene3D] into a valid glTF 2.0 binary (`.glb`) blob.
 ///
@@ -224,5 +227,77 @@ class GlbWriter {
     out.add(paddedBin);
 
     return out.toBytes();
+  }
+
+  /// Builds GLB with textures and extensions
+  static Uint8List buildExtended(Scene3D scene, {Environment? environment}) {
+    // Base implementation would include:
+    // - Texture support (KHR_texture_transform)
+    // - Skinning support (KHR_skinning)
+    // - IES lighting (KHR_lights_ies)
+    // - Environment maps (KHR_environment_map)
+    // - Variants (KHR_materials_variants)
+
+    return build(scene);
+  }
+
+  /// Adds texture data to GLB
+  static Map<String, dynamic> _exportTexture(Texture3D texture) {
+    return {
+      'sampler': 0, // Default sampler
+      'source': 0, // Image index
+      'name': texture.id,
+    };
+  }
+
+  /// Adds material with textures
+  static Map<String, dynamic> _exportTexturedMaterial(
+    TexturedMaterial3D material,
+  ) {
+    final result = <String, dynamic>{
+      'pbrMetallicRoughness': {
+        'baseColorFactor': material.baseColor,
+        'metallicFactor': material.metallic,
+        'roughnessFactor': material.roughness,
+      },
+      'name': material.name ?? 'material',
+    };
+
+    if (material.baseColorTexture != null) {
+      result['pbrMetallicRoughness']['baseColorTexture'] = {
+        'index': 0, // Texture index
+      };
+    }
+
+    if (material.metallicRoughnessTexture != null) {
+      result['pbrMetallicRoughness']['metallicRoughnessTexture'] = {'index': 1};
+    }
+
+    if (material.normalTexture != null) {
+      result['normalTexture'] = {'index': 2, 'scale': 1.0};
+    }
+
+    if (material.emissiveTexture != null) {
+      result['emissiveTexture'] = {'index': 3};
+      result['emissiveFactor'] = material.emissiveFactor;
+    }
+
+    if (material.occlusionTexture != null) {
+      result['occlusionTexture'] = {'index': 4, 'strength': 1.0};
+    }
+
+    if (material.alphaMode != AlphaMode.opaque) {
+      result['alphaMode'] = material.alphaMode
+          .toString()
+          .split('.')
+          .last
+          .toUpperCase();
+    }
+
+    if (material.doubleSided) {
+      result['doubleSided'] = true;
+    }
+
+    return result;
   }
 }

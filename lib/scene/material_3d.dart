@@ -8,6 +8,7 @@ class Material3D {
     this.metallic = 0.1,
     this.roughness = 0.6,
     this.opacity = 1.0,
+    this.doubleSided = false,
     this.name,
   });
 
@@ -17,4 +18,5 @@ class Material3D {
   final double roughness;
   final double opacity;
   final String? name;
+  final dynamic doubleSided;
 }
