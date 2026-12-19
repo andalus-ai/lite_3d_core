@@ -1,8 +1,15 @@
+import 'dart:math' as math;
+
 import 'material_3d.dart';
 import 'mesh_data.dart';
 import 'vec_3d.dart';
 
 /// One placed mesh instance in the scene.
+///
+/// Transform convention matches glTF: scale and rotation act in local space,
+/// then translation is applied. [pivot] is an engine-side pivot offset; the
+/// GLB writer folds it into the exported translation because glTF nodes do
+/// not have a pivot property.
 class Node3D {
   const Node3D({
     required this.name,
@@ -10,6 +17,8 @@ class Node3D {
     required this.material,
     this.translation = Vec3.zero,
     this.rotation,
+    this.scale = Vec3.one,
+    this.pivot = Vec3.zero,
     this.datumId,
     this.seriesId,
     this.animatable = true,
@@ -20,27 +29,70 @@ class Node3D {
   final Material3D material;
   final Vec3 translation;
 
-  /// glTF quaternion `[x, y, z, w]`, or `null` for no rotation (the glTF
-  /// default, equivalent to `[0, 0, 0, 1]`). Because glTF's node TRS
-  /// order applies scale in *local* space before rotation, a node built
-  /// with this — e.g. `MeshBuilder.radialPin`'s plain upright post, tilted
-  /// into place via rotation instead of having its vertices baked at an
-  /// angle — can still use the shared "growIn" `scale.y` animation
-  /// correctly: scaling still happens along the mesh's own local up axis,
-  /// which rotation then points wherever it needs to. See
-  /// `MeshBuilder.quaternionFromUp` for how these get built.
+  /// glTF quaternion [x, y, z, w]. Null means identity rotation.
   final List<double>? rotation;
 
-  /// Optional identifiers so a future picking/interaction layer can map
-  /// a rendered node back to the chart datum it represents. Not consumed
-  /// by the current glTF export (glTF has no concept of this), but kept
-  /// on the Dart-side scene graph for tooltip/legend wiring.
+  /// Local-space scale, applied before rotation.
+  final Vec3 scale;
+
+  /// Local-space point that remains fixed by scale and rotation.
+  ///
+  /// The transformed point is translation + pivot + rotation(scale(point -
+  /// pivot)). GLB export converts this pivot representation into standard
+  /// TRS translation without changing the visible geometry.
+  final Vec3 pivot;
+
+  /// Optional identifiers for chart datum/series interaction.
   final String? datumId;
   final String? seriesId;
 
-  /// Whether [GlbWriter] should include this node in the baked
-  /// "growIn" entrance animation (see glb_writer.dart). Data nodes
-  /// (bars, slices) default to `true`; structural nodes like the
-  /// ground plate should pass `false`.
+  /// Whether [GlbWriter] includes this node in entrance animation.
   final bool animatable;
+
+  /// Transforms a local-space point into scene/world space.
+  Vec3 transformPoint(Vec3 point) {
+    final relative = Vec3(
+      (point.x - pivot.x) * scale.x,
+      (point.y - pivot.y) * scale.y,
+      (point.z - pivot.z) * scale.z,
+    );
+    final rotated = _rotate(relative, rotation);
+    return translation + pivot + rotated;
+  }
+
+  /// Translation to write to a glTF node while preserving [pivot].
+  Vec3 get gltfTranslation {
+    final scaledPivot = Vec3(
+      pivot.x * scale.x,
+      pivot.y * scale.y,
+      pivot.z * scale.z,
+    );
+    final rotatedPivot = _rotate(scaledPivot, rotation);
+    return translation + pivot - rotatedPivot;
+  }
+
+  static Vec3 _rotate(Vec3 value, List<double>? quaternion) {
+    if (quaternion == null || quaternion.length != 4) return value;
+    final x = quaternion[0];
+    final y = quaternion[1];
+    final z = quaternion[2];
+    final w = quaternion[3];
+    final length = math.sqrt(x * x + y * y + z * z + w * w);
+    if (!length.isFinite || length < 1e-12) return value;
+
+    final qx = x / length;
+    final qy = y / length;
+    final qz = z / length;
+    final qw = w / length;
+
+    final tx = 2 * (qy * value.z - qz * value.y);
+    final ty = 2 * (qz * value.x - qx * value.z);
+    final tz = 2 * (qx * value.y - qy * value.x);
+
+    return Vec3(
+      value.x + qw * tx + (qy * tz - qz * ty),
+      value.y + qw * ty + (qz * tx - qx * tz),
+      value.z + qw * tz + (qx * ty - qy * tx),
+    );
+  }
 }
