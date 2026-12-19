@@ -121,6 +121,10 @@ void main() {
         const TransformComponent(position: Vec3(0, 0, 0)).isIdentity,
         isTrue,
       );
+      expect(
+        const TransformComponent(rotation: [0, 0, 0, -2]).isIdentity,
+        isTrue,
+      );
     });
 
     test('ECS transform scale and pivot survive scene conversion', () {
