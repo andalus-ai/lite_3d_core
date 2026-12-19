@@ -116,9 +116,10 @@ class Scene3D {
 
       // Fallback
       if (parts.isEmpty) {
-        parts.add(
-          'entity_${DateTime.now().microsecondsSinceEpoch}_${_nodes.length}',
-        );
+        // Keep fallback names deterministic for reproducible scene builds.
+        // The current node count also keeps anonymous entities distinct in
+        // insertion order within this scene.
+        parts.add('entity_${_nodes.length}');
       }
 
       final entityName = parts.join('_');
