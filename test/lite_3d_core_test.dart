@@ -67,6 +67,7 @@ void main() {
       );
     });
   });
+
   group('Node3D transform contract', () {
     final material = Material3D(baseColor: [1, 1, 1, 1]);
 
@@ -125,6 +126,13 @@ void main() {
         const TransformComponent(rotation: [0, 0, 0, -2]).isIdentity,
         isTrue,
       );
+      final identityNode = Node3D(
+        name: 'identity',
+        mesh: MeshBuilder.cuboid(sizeX: 1, sizeY: 1, sizeZ: 1),
+        material: Material3D(baseColor: [1, 1, 1, 1]),
+        rotation: [0, 0, 0, -2],
+      );
+      expect(identityNode.gltfRotation, isNull);
     });
 
     test('ECS transform scale and pivot survive scene conversion', () {
