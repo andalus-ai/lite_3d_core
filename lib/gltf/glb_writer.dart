@@ -164,7 +164,7 @@ class GlbWriter {
           gltfTranslation.y,
           gltfTranslation.z,
         ],
-        if (node.rotation != null) 'rotation': node.rotation,
+        if (node.gltfRotation != null) 'rotation': node.gltfRotation,
         if (node.scale != Vec3.one)
           'scale': [node.scale.x, node.scale.y, node.scale.z],
       });
