@@ -4,9 +4,9 @@ import 'dart:typed_data';
 import '../scene/environment.dart';
 import '../scene/material_3d.dart';
 import '../scene/scene_3d.dart';
-import '../scene/vec_3d.dart';
 import '../scene/texture.dart';
 import '../scene/textured_material.dart';
+import '../scene/vec_3d.dart';
 
 /// Serializes a [Scene3D] into a valid glTF 2.0 binary (`.glb`) blob.
 ///
