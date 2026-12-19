@@ -35,8 +35,11 @@ class TransformComponent implements Component {
   /// Returns true if this transform is identity (no transformation).
   bool get isIdentity =>
       position == Vec3.zero &&
-      rotation.every(
-        (v) => (v - (v == rotation[3] ? 1.0 : 0.0)).abs() < 1e-10,
-      ) &&
-      scale == Vec3.one;
+      pivot == Vec3.zero &&
+      scale == Vec3.one &&
+      rotation.length == 4 &&
+      rotation[0].abs() < 1e-10 &&
+      rotation[1].abs() < 1e-10 &&
+      rotation[2].abs() < 1e-10 &&
+      (rotation[3] - 1.0).abs() < 1e-10;
 }
