@@ -130,6 +130,8 @@ class Scene3D {
         material: materialComp.material,
         translation: transformComp?.position ?? Vec3.zero,
         rotation: transformComp?.rotation,
+        scale: transformComp?.scale ?? Vec3.one,
+        pivot: transformComp?.pivot ?? Vec3.zero,
         datumId: metadataComp?.datumId,
         seriesId: metadataComp?.seriesId,
         animatable: true,
@@ -146,7 +148,11 @@ class Scene3D {
     }
   }
 
-  /// Computes the bounding box of the entire scene
+  /// Computes the world-space, axis-aligned bounding box of the scene.
+  ///
+  /// Each local mesh AABB's eight corners are transformed by the node's full
+  /// pivot/scale/rotation/translation contract. This is conservative for the
+  /// mesh and exact for its local AABB under an affine transform.
   (Vec3 min, Vec3 max) get boundingBox {
     if (_nodes.isEmpty) return (Vec3.zero, Vec3.zero);
 
@@ -156,16 +162,22 @@ class Scene3D {
         maxZ = double.negativeInfinity;
 
     for (final node in _nodes) {
-      final (min, max) = GeometryOps.boundingBox(node.mesh);
-      final translatedMin = min + node.translation;
-      final translatedMax = max + node.translation;
-
-      minX = minX < translatedMin.x ? minX : translatedMin.x;
-      minY = minY < translatedMin.y ? minY : translatedMin.y;
-      minZ = minZ < translatedMin.z ? minZ : translatedMin.z;
-      maxX = maxX > translatedMax.x ? maxX : translatedMax.x;
-      maxY = maxY > translatedMax.y ? maxY : translatedMax.y;
-      maxZ = maxZ > translatedMax.z ? maxZ : translatedMax.z;
+      final (localMin, localMax) = GeometryOps.boundingBox(node.mesh);
+      for (var corner = 0; corner < 8; corner++) {
+        final point = node.transformPoint(
+          Vec3(
+            (corner & 1) == 0 ? localMin.x : localMax.x,
+            (corner & 2) == 0 ? localMin.y : localMax.y,
+            (corner & 4) == 0 ? localMin.z : localMax.z,
+          ),
+        );
+        minX = minX < point.x ? minX : point.x;
+        minY = minY < point.y ? minY : point.y;
+        minZ = minZ < point.z ? minZ : point.z;
+        maxX = maxX > point.x ? maxX : point.x;
+        maxY = maxY > point.y ? maxY : point.y;
+        maxZ = maxZ > point.z ? maxZ : point.z;
+      }
     }
 
     return (Vec3(minX, minY, minZ), Vec3(maxX, maxY, maxZ));
