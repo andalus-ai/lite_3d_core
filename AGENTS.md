@@ -9,6 +9,9 @@
 ## Correctness and compatibility
 - Preserve existing public APIs unless a migration is explicitly planned and documented.
 - Treat scene determinism, geometry winding/normals, bounds, transform semantics, and cache identity as correctness contracts.
+- Keep one transform convention across ECS, scene nodes, bounds, and exporters: local scale, then quaternion rotation around the local pivot, then translation.
+- glTF has no pivot field; exporters must fold pivot into translation without changing the transformed geometry.
+- Scene bounds must account for the full node transform, including negative/non-uniform scale and rotation.
 - Avoid wall-clock values and other nondeterministic inputs in generated scene identifiers.
 - Shared cache accessors must resolve to one instance; custom cache lifetime and eviction must be explicit.
 - Distinguish implemented backends from placeholders in API docs and README claims. Never advertise a backend as functional solely because a class exists.
