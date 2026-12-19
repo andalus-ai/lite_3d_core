@@ -30,4 +30,12 @@ class Vec3 {
       Vec3(y * o.z - z * o.y, z * o.x - x * o.z, x * o.y - y * o.x);
 
   List<double> toList() => [x, y, z];
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Vec3 && x == other.x && y == other.y && z == other.z;
+
+  @override
+  int get hashCode => Object.hash(x, y, z);
 }
