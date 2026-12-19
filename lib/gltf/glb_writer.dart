@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import '../scene/environment.dart';
 import '../scene/material_3d.dart';
 import '../scene/scene_3d.dart';
+import '../scene/vec_3d.dart';
 import '../scene/texture.dart';
 import '../scene/textured_material.dart';
 
@@ -154,14 +155,18 @@ class GlbWriter {
         ],
       });
 
+      final gltfTranslation = node.gltfTranslation;
       nodes.add({
         'name': node.name,
         'mesh': meshIdx,
         'translation': [
-          node.translation.x,
-          node.translation.y,
-          node.translation.z,
+          gltfTranslation.x,
+          gltfTranslation.y,
+          gltfTranslation.z,
         ],
+        if (node.rotation != null) 'rotation': node.rotation,
+        if (node.scale != Vec3.one)
+          'scale': [node.scale.x, node.scale.y, node.scale.z],
       });
     }
 
