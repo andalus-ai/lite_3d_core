@@ -151,7 +151,7 @@ void main() {
         mesh: MeshBuilder.cuboid(sizeX: 1, sizeY: 1, sizeZ: 1),
         material: material,
         translation: const Vec3(3, 0, 0),
-        rotation: [0, 0, 0.7071067811865475, 0.7071067811865476],
+        rotation: [0, 0, 1.414213562373095, 1.4142135623730951],
         scale: const Vec3(2, 1, 1),
         pivot: const Vec3(1, 0, 0),
       );
@@ -169,6 +169,8 @@ void main() {
       expect(exportedNode['translation'][0], closeTo(4, 1e-6));
       expect(exportedNode['translation'][1], closeTo(-2, 1e-6));
       expect(exportedNode['rotation'], isNotNull);
+      expect(exportedNode['rotation'][2], closeTo(0.70710678, 1e-6));
+      expect(exportedNode['rotation'][3], closeTo(0.70710678, 1e-6));
       expect(exportedNode['scale'], [2, 1, 1]);
     });
   });
