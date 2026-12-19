@@ -99,7 +99,7 @@ void main() {
         material: material,
         translation: const Vec3(3, 0, 0),
         rotation: [0, 0, 0.7071067811865475, 0.7071067811865476],
-        scale: const Vec3(2, 1, 1),
+        scale: const Vec3(-2, 1, 1),
       );
       final (min, max) = Scene3D(nodes: [node]).boundingBox;
 
