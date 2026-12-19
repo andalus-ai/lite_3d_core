@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lite_3d_core/lite_3d_core.dart';
 
@@ -64,4 +67,97 @@ void main() {
       );
     });
   });
+  group('Node3D transform contract', () {
+    final material = Material3D(baseColor: [1, 1, 1, 1]);
+
+    test('applies pivot, non-uniform scale, and quaternion rotation', () {
+      final node = Node3D(
+        name: 'transformed',
+        mesh: MeshBuilder.cuboid(sizeX: 1, sizeY: 1, sizeZ: 1),
+        material: material,
+        translation: const Vec3(3, 0, 0),
+        rotation: [0, 0, 0.7071067811865475, 0.7071067811865476],
+        scale: const Vec3(2, 1, 1),
+        pivot: const Vec3(1, 0, 0),
+      );
+
+      final point = node.transformPoint(const Vec3(2, 0, 0));
+      expect(point.x, closeTo(4, 1e-9));
+      expect(point.y, closeTo(2, 1e-9));
+      expect(point.z, closeTo(0, 1e-9));
+
+      final gltfTranslation = node.gltfTranslation;
+      expect(gltfTranslation.x, closeTo(4, 1e-9));
+      expect(gltfTranslation.y, closeTo(-2, 1e-9));
+      expect(gltfTranslation.z, closeTo(0, 1e-9));
+    });
+
+    test('scene bounds include scale and rotation', () {
+      final node = Node3D(
+        name: 'bounds',
+        mesh: MeshBuilder.cuboid(sizeX: 2, sizeY: 2, sizeZ: 2),
+        material: material,
+        translation: const Vec3(3, 0, 0),
+        rotation: [0, 0, 0.7071067811865475, 0.7071067811865476],
+        scale: const Vec3(2, 1, 1),
+      );
+      final (min, max) = Scene3D(nodes: [node]).boundingBox;
+
+      expect(min.x, closeTo(1, 1e-9));
+      expect(max.x, closeTo(3, 1e-9));
+      expect(min.y, closeTo(-2, 1e-9));
+      expect(max.y, closeTo(2, 1e-9));
+      expect(min.z, closeTo(-1, 1e-9));
+      expect(max.z, closeTo(1, 1e-9));
+    });
+
+    test('ECS transform scale and pivot survive scene conversion', () {
+      final entity = Entity.create();
+      entity.addComponent(
+        MeshComponent(
+          mesh: MeshBuilder.cuboid(sizeX: 1, sizeY: 1, sizeZ: 1),
+        ),
+      );
+      entity.addComponent(MaterialComponent(material: material));
+      entity.addComponent(
+        const TransformComponent(
+          position: Vec3(2, 3, 4),
+          scale: Vec3(2, 3, 4),
+          pivot: Vec3(1, 1, 1),
+        ),
+      );
+
+      final node = Scene3D.fromEntities(entities: [entity]).nodes.single;
+      expect(node.translation, const Vec3(2, 3, 4));
+      expect(node.scale, const Vec3(2, 3, 4));
+      expect(node.pivot, const Vec3(1, 1, 1));
+    });
+
+    test('GLB contains TRS and folds pivot into translation', () {
+      final node = Node3D(
+        name: 'exported',
+        mesh: MeshBuilder.cuboid(sizeX: 1, sizeY: 1, sizeZ: 1),
+        material: material,
+        translation: const Vec3(3, 0, 0),
+        rotation: [0, 0, 0.7071067811865475, 0.7071067811865476],
+        scale: const Vec3(2, 1, 1),
+        pivot: const Vec3(1, 0, 0),
+      );
+      final bytes = GlbWriter.build(Scene3D(nodes: [node]));
+      final jsonLength = ByteData.sublistView(bytes).getUint32(
+        12,
+        Endian.little,
+      );
+      final json = jsonDecode(
+        utf8.decode(bytes.sublist(20, 20 + jsonLength)).trim(),
+      ) as Map<String, dynamic>;
+      final exportedNode = (json['nodes'] as List).single as Map<String, dynamic>;
+
+      expect(exportedNode['translation'][0], closeTo(4, 1e-6));
+      expect(exportedNode['translation'][1], closeTo(-2, 1e-6));
+      expect(exportedNode['rotation'], isNotNull);
+      expect(exportedNode['scale'], [2, 1, 1]);
+    });
+  });
+
 }
