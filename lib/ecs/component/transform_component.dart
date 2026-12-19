@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../../scene/vec_3d.dart';
 import '../component.dart';
 
@@ -33,13 +35,25 @@ class TransformComponent implements Component {
   }
 
   /// Returns true if this transform is identity (no transformation).
-  bool get isIdentity =>
-      position == Vec3.zero &&
-      pivot == Vec3.zero &&
-      scale == Vec3.one &&
-      rotation.length == 4 &&
-      rotation[0].abs() < 1e-10 &&
-      rotation[1].abs() < 1e-10 &&
-      rotation[2].abs() < 1e-10 &&
-      (rotation[3] - 1.0).abs() < 1e-10;
+  bool get isIdentity {
+    if (position != Vec3.zero ||
+        pivot != Vec3.zero ||
+        scale != Vec3.one ||
+        rotation.length != 4) {
+      return false;
+    }
+
+    final length = math.sqrt(
+      rotation[0] * rotation[0] +
+          rotation[1] * rotation[1] +
+          rotation[2] * rotation[2] +
+          rotation[3] * rotation[3],
+    );
+    if (!length.isFinite || length < 1e-12) return false;
+
+    return (rotation[0] / length).abs() < 1e-10 &&
+        (rotation[1] / length).abs() < 1e-10 &&
+        (rotation[2] / length).abs() < 1e-10 &&
+        (rotation[3].abs() / length - 1).abs() < 1e-10;
+  }
 }
