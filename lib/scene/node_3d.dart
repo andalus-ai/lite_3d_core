@@ -72,7 +72,12 @@ class Node3D {
           value[3] * value[3],
     );
     if (!length.isFinite || length < 1e-12) return null;
-    final normalized = value.map((component) => component / length).toList();
+    var normalized = value.map((component) => component / length).toList();
+    // q and -q encode the same rotation. Canonicalize the sign so equivalent
+    // transforms produce stable GLB output and identity is omitted.
+    if (normalized[3] < 0) {
+      normalized = normalized.map((component) => -component).toList();
+    }
     final isIdentity = normalized[0].abs() < 1e-12 &&
         normalized[1].abs() < 1e-12 &&
         normalized[2].abs() < 1e-12 &&
