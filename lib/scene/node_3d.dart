@@ -60,6 +60,26 @@ class Node3D {
     return translation + pivot + rotated;
   }
 
+  /// A normalized glTF quaternion, or null when rotation is identity or
+  /// invalid. The public [rotation] list is retained for compatibility.
+  List<double>? get gltfRotation {
+    final value = rotation;
+    if (value == null || value.length != 4) return null;
+    final length = math.sqrt(
+      value[0] * value[0] +
+          value[1] * value[1] +
+          value[2] * value[2] +
+          value[3] * value[3],
+    );
+    if (!length.isFinite || length < 1e-12) return null;
+    final normalized = value.map((component) => component / length).toList();
+    final isIdentity = normalized[0].abs() < 1e-12 &&
+        normalized[1].abs() < 1e-12 &&
+        normalized[2].abs() < 1e-12 &&
+        (normalized[3] - 1).abs() < 1e-12;
+    return isIdentity ? null : normalized;
+  }
+
   /// Translation to write to a glTF node while preserving [pivot].
   Vec3 get gltfTranslation {
     final scaledPivot = Vec3(
