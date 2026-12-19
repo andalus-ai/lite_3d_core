@@ -111,6 +111,18 @@ void main() {
       expect(max.z, closeTo(1, 1e-9));
     });
 
+    test('transform identity includes pivot and uses vector values', () {
+      expect(const TransformComponent().isIdentity, isTrue);
+      expect(
+        const TransformComponent(pivot: Vec3(1, 0, 0)).isIdentity,
+        isFalse,
+      );
+      expect(
+        const TransformComponent(position: Vec3(0, 0, 0)).isIdentity,
+        isTrue,
+      );
+    });
+
     test('ECS transform scale and pivot survive scene conversion', () {
       final entity = Entity.create();
       entity.addComponent(
@@ -151,7 +163,8 @@ void main() {
       final json = jsonDecode(
         utf8.decode(bytes.sublist(20, 20 + jsonLength)).trim(),
       ) as Map<String, dynamic>;
-      final exportedNode = (json['nodes'] as List).single as Map<String, dynamic>;
+      final exportedNode =
+          (json['nodes'] as List).single as Map<String, dynamic>;
 
       expect(exportedNode['translation'][0], closeTo(4, 1e-6));
       expect(exportedNode['translation'][1], closeTo(-2, 1e-6));
@@ -159,5 +172,4 @@ void main() {
       expect(exportedNode['scale'], [2, 1, 1]);
     });
   });
-
 }
