@@ -2,6 +2,7 @@ import 'component.dart';
 import 'entity.dart';
 
 /// The ECS world that manages all entities.
+/// The ECS world that manages all entities.
 class World {
   World() : _entities = <EntityId, Entity>{};
 
@@ -10,8 +11,8 @@ class World {
 
   /// Creates a new entity in this world.
   Entity createEntity() {
-    final entity = Entity(id: EntityId.newId());
-    _entities[entity.id] = entity;
+    final entity = Entity.create(); // Now uses EntityId.newId() internally
+    _entities[entity.id!] = entity;
     _entityCount++;
     return entity;
   }

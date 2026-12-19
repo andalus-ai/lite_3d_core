@@ -21,8 +21,9 @@ export 'scene/vec_3d.dart';
 export 'scene/mesh_data.dart';
 export 'scene/mesh_builder.dart';
 export 'scene/material_3d.dart';
-/* export 'scene/texture.dart';
-export 'scene/environment.dart'; */
+export 'scene/texture.dart';
+export 'scene/bound.dart';
+export 'scene/environment.dart';
 
 // Camera
 export 'camera/camera_spec.dart';
@@ -67,6 +68,7 @@ export 'ecs/component/material_component.dart';
 export 'ecs/component/visibility_component.dart';
 export 'ecs/component/selectable_component.dart';
 export 'ecs/component/bound_component.dart';
+export 'ecs/component/tag_component.dart';
 //export 'ecs/component/lighting_component.dart';
 
 // Geometry

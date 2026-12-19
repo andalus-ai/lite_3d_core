@@ -6,8 +6,16 @@
 /// exporter (see `../gltf/glb_writer.dart`) turns the scene into bytes.
 library;
 
+import 'dart:math' as math;
+
 import '../camera/camera_3d.dart';
 import '../camera/orbit_camera.dart';
+import '../ecs/component/material_component.dart';
+import '../ecs/component/mesh_component.dart';
+import '../ecs/component/metadata_component.dart';
+import '../ecs/component/tag_component.dart';
+import '../ecs/component/transform_component.dart';
+import '../ecs/entity.dart';
 import '../geometry/geometry_ops.dart';
 import '../lighting/lighting_config.dart';
 import 'environment.dart';
@@ -18,39 +26,136 @@ import 'vec_3d.dart';
 
 /// Everything needed to render one chart as a 3D scene.
 /// Generic scene graph - no chart dependencies
+/// Enhanced with ECS support while maintaining backward compatibility
 class Scene3D {
-  const Scene3D({
-    required this.nodes,
+  Scene3D({
+    List<Node3D>? nodes,
     this.name = 'scene',
     this.lighting,
     this.camera,
     this.environment,
-  });
+    List<Entity>? entities,
+  }) : _nodes = List.from(nodes ?? []),
+       _entities = List.from(entities ?? []) {
+    // Sync nodes from entities if entities provided
+    _syncNodesFromEntities();
+  }
 
   final String name;
-  final List<Node3D> nodes;
   final LightingConfig? lighting;
   final Camera3D? camera;
   final Environment? environment;
 
+  // Backward compatible node list
+  final List<Node3D> _nodes;
+
+  // New ECS support
+  final List<Entity> _entities;
+
+  /// Gets all nodes (backward compatible)
+  List<Node3D> get nodes => List.unmodifiable(_nodes);
+
+  /// Gets all entities (new ECS approach)
+  List<Entity> get entities => List.unmodifiable(_entities);
+
   /// Gets all meshes in the scene
-  List<MeshData> get meshes => nodes.map((n) => n.mesh).toList();
+  List<MeshData> get meshes => _nodes.map((n) => n.mesh).toList();
 
   /// Gets all materials in the scene
-  List<Material3D> get materials => nodes.map((n) => n.material).toList();
+  List<Material3D> get materials => _nodes.map((n) => n.material).toList();
+
+  /// Adds a node (backward compatible)
+  void addNode(Node3D node) {
+    _nodes.add(node);
+  }
+
+  /// Adds multiple nodes
+  void addNodes(List<Node3D> nodes) {
+    _nodes.addAll(nodes);
+  }
+
+  /// Adds an entity (new ECS approach)
+  void addEntity(Entity entity) {
+    _entities.add(entity);
+    _syncNodeFromEntity(entity);
+  }
+
+  /// Adds multiple entities
+  void addEntities(List<Entity> entities) {
+    for (final entity in entities) {
+      addEntity(entity);
+    }
+  }
+
+  /// Converts an entity to a Node3D and adds it
+  void _syncNodeFromEntity(Entity entity) {
+    final meshComp = entity.getComponent<MeshComponent>();
+    final materialComp = entity.getComponent<MaterialComponent>();
+    final transformComp = entity.getComponent<TransformComponent>();
+    final metadataComp = entity.getComponent<MetadataComponent>();
+    final tagComp = entity.getComponent<TagComponent>();
+
+    if (meshComp != null && materialComp != null) {
+      // Build name from available data
+      final parts = <String>[];
+
+      // Add tag if present
+      if (tagComp != null) {
+        parts.add(tagComp.tag);
+      }
+
+      // Add datum ID if present
+      if (metadataComp?.datumId != null) {
+        parts.add(metadataComp!.datumId!);
+      }
+
+      // Add entity ID if no other identifiers
+      if (parts.isEmpty && entity.id != null) {
+        parts.add('entity_${entity.id!.value}');
+      }
+
+      // Fallback
+      if (parts.isEmpty) {
+        parts.add(
+          'entity_${DateTime.now().microsecondsSinceEpoch}_${_nodes.length}',
+        );
+      }
+
+      final entityName = parts.join('_');
+
+      final node = Node3D(
+        name: entityName,
+        mesh: meshComp.mesh,
+        material: materialComp.material,
+        translation: transformComp?.position ?? Vec3.zero,
+        rotation: transformComp?.rotation,
+        datumId: metadataComp?.datumId,
+        seriesId: metadataComp?.seriesId,
+        animatable: true,
+        // Remove entityId - Node3D doesn't have this parameter
+      );
+      _nodes.add(node);
+    }
+  }
+
+  /// Sync all entities to nodes
+  void _syncNodesFromEntities() {
+    for (final entity in _entities) {
+      _syncNodeFromEntity(entity);
+    }
+  }
 
   /// Computes the bounding box of the entire scene
   (Vec3 min, Vec3 max) get boundingBox {
-    if (nodes.isEmpty) return (Vec3.zero, Vec3.zero);
+    if (_nodes.isEmpty) return (Vec3.zero, Vec3.zero);
 
     var minX = double.infinity, minY = double.infinity, minZ = double.infinity;
     var maxX = double.negativeInfinity,
         maxY = double.negativeInfinity,
         maxZ = double.negativeInfinity;
 
-    for (final node in nodes) {
+    for (final node in _nodes) {
       final (min, max) = GeometryOps.boundingBox(node.mesh);
-      // Transform by node translation
       final translatedMin = min + node.translation;
       final translatedMax = max + node.translation;
 
@@ -65,6 +170,20 @@ class Scene3D {
     return (Vec3(minX, minY, minZ), Vec3(maxX, maxY, maxZ));
   }
 
+  /// Gets the scene radius (for camera positioning)
+  double get radius {
+    final (min, max) = boundingBox;
+    final center = Vec3(
+      (min.x + max.x) / 2,
+      (min.y + max.y) / 2,
+      (min.z + max.z) / 2,
+    );
+    final dx = max.x - center.x;
+    final dy = max.y - center.y;
+    final dz = max.z - center.z;
+    return math.sqrt(dx * dx + dy * dy + dz * dz);
+  }
+
   /// Creates a scene with default lighting
   factory Scene3D.withDefaultLighting({
     required List<Node3D> nodes,
@@ -76,5 +195,21 @@ class Scene3D {
       lighting: LightingConfig.defaultSetup(),
       camera: OrbitCamera.defaultPosition(),
     );
+  }
+
+  /// Creates a scene from ECS entities
+  factory Scene3D.fromEntities({
+    required List<Entity> entities,
+    String name = 'scene',
+    LightingConfig? lighting,
+    Camera3D? camera,
+  }) {
+    final scene = Scene3D(
+      name: name,
+      lighting: lighting ?? LightingConfig.defaultSetup(),
+      camera: camera ?? OrbitCamera.defaultPosition(),
+      entities: entities,
+    );
+    return scene;
   }
 }

@@ -8,13 +8,12 @@ library;
 import '../scene/mesh_builder.dart';
 import '../scene/mesh_data.dart';
 
-/// Cache of commonly used geometry primitives.
+/// Cache of commonly used geometry primitives
 class GeometryCache {
   GeometryCache({
     this.cubeSegments = 1,
     this.sphereStacks = 24,
     this.sphereSlices = 48,
-    this.cylinderSegments = 32,
   }) {
     _initialize();
   }
@@ -22,45 +21,42 @@ class GeometryCache {
   final int cubeSegments;
   final int sphereStacks;
   final int sphereSlices;
-  final int cylinderSegments;
 
+  // Shared instance
+  static GeometryCache? _instance;
+  static GeometryCache get shared => _instance ??= GeometryCache();
+
+  // Cached meshes
   late MeshData _cube;
   late MeshData _sphere;
   late MeshData _cylinder;
   late MeshData _plane;
 
-  /// A unit cube mesh (1x1x1) centered at origin.
+  // Custom mesh cache
+  final Map<String, MeshData> _customMeshes = {};
+
   MeshData get cube => _cube;
-
-  /// A unit sphere mesh (radius 1) centered at origin.
   MeshData get sphere => _sphere;
-
-  /// A unit cylinder mesh (radius 1, height 1) centered at origin.
   MeshData get cylinder => _cylinder;
-
-  /// A unit plane mesh (1x1) on the XZ plane.
   MeshData get plane => _plane;
 
   void _initialize() {
-    // Create a unit cube
     _cube = MeshBuilder.cuboid(sizeX: 1.0, sizeY: 1.0, sizeZ: 1.0);
-
-    // Create a unit sphere
     _sphere = MeshBuilder.sphere(
       radius: 1.0,
       stacks: sphereStacks,
       slices: sphereSlices,
     );
-
-    // Create a unit cylinder (approximated as a tall thin cuboid for now)
-    // TODO: Add proper cylinder builder to MeshBuilder
     _cylinder = MeshBuilder.cuboid(sizeX: 1.0, sizeY: 1.0, sizeZ: 1.0);
-
-    // Create a unit plane
     _plane = MeshBuilder.groundPlane(width: 1.0, depth: 1.0, thickness: 0.01);
   }
 
-  /// Gets a cached mesh by name.
+  /// Gets a cached mesh by name or creates it
+  MeshData getOrCreate(String key, MeshData Function() builder) {
+    return _customMeshes.putIfAbsent(key, builder);
+  }
+
+  /// Gets a cached mesh by name
   MeshData? get(String name) {
     switch (name.toLowerCase()) {
       case 'cube':
@@ -72,12 +68,13 @@ class GeometryCache {
       case 'plane':
         return _plane;
       default:
-        return null;
+        return _customMeshes[name];
     }
   }
 
-  /// Clears all cached meshes (useful for hot reload or theme changes).
+  /// Clears all cached meshes
   void clear() {
+    _customMeshes.clear();
     _initialize();
   }
 }
