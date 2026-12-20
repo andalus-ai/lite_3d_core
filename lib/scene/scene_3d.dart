@@ -88,21 +88,33 @@ class Scene3D {
     var transformed = node.transformPoint(point);
     final chain = <Node3D>[];
     final visiting = <Node3D>{};
-    void find(Node3D current, List<Node3D> path) {
+    bool find(Node3D current, List<Node3D> path) {
       if (!visiting.add(current)) {
         throw StateError('Scene graph cycle detected at node ${current.name}');
       }
-      if (identical(current, node)) {
-        chain.addAll(path);
-        return;
+      try {
+        if (identical(current, node)) {
+          chain.addAll(path);
+          return true;
+        }
+        for (final child in current.children) {
+          if (find(child, [...path, current])) return true;
+        }
+        return false;
+      } finally {
+        visiting.remove(current);
       }
-      for (final child in current.children) {
-        find(child, [...path, current]);
-      }
-      visiting.remove(current);
     }
+
+    var found = false;
     for (final root in _nodes) {
-      find(root, []);
+      if (find(root, [])) {
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      throw ArgumentError('Node is not part of this scene');
     }
     for (final parent in chain.reversed) {
       transformed = parent.transformPoint(transformed);
