@@ -290,4 +290,89 @@ void main() {
     });
   });
 
+
+  group('Scene lifecycle and transform cache', () {
+    final material = Material3D(baseColor: [1, 1, 1, 1]);
+
+    Node3D node(String name, {Vec3 translation = Vec3.zero, List<Node3D> children = const []}) {
+      return Node3D(
+        name: name,
+        mesh: MeshBuilder.cuboid(sizeX: 2, sizeY: 2, sizeZ: 2),
+        material: material,
+        translation: translation,
+        children: children,
+      );
+    }
+
+    test('reparent preserves node identity and invalidates world caches', () {
+      final child = node('child', translation: const Vec3(2, 0, 0));
+      final root = node('root', translation: const Vec3(10, 0, 0), children: [child]);
+      final scene = Scene3D(nodes: [root]);
+
+      expect(scene.transformPointToWorld(child, Vec3.zero), const Vec3(12, 0, 0));
+      final firstRevision = scene.revision;
+      final firstBounds = scene.boundingBox;
+      expect(firstBounds.$1.x, closeTo(9, 1e-9));
+      expect(firstBounds.$2.x, closeTo(13, 1e-9));
+
+      scene.reparent(child, newParent: null);
+
+      expect(scene.revision, greaterThan(firstRevision));
+      expect(scene.parentOf(child), isNull);
+      expect(scene.nodes, [root, child]);
+      expect(scene.transformPointToWorld(child, Vec3.zero), const Vec3(2, 0, 0));
+      final detachedBounds = scene.boundingBox;
+      expect(detachedBounds.$1.x, closeTo(1, 1e-9));
+      expect(detachedBounds.$2.x, closeTo(11, 1e-9));
+
+      scene.reparent(child, newParent: root);
+      expect(scene.parentOf(child), same(root));
+      expect(scene.transformPointToWorld(child, Vec3.zero), const Vec3(12, 0, 0));
+    });
+
+    test('rejects reparenting that would create a cycle', () {
+      final leaf = node('leaf');
+      final middle = node('middle', children: [leaf]);
+      final root = node('root', children: [middle]);
+      final scene = Scene3D(nodes: [root]);
+
+      expect(() => scene.reparent(root, newParent: leaf), throwsStateError);
+      expect(scene.parentOf(middle), same(root));
+      expect(scene.parentOf(leaf), same(middle));
+    });
+
+    test('removes complete subtree and invalidates cached bounds', () {
+      final leaf = node('leaf', translation: const Vec3(4, 0, 0));
+      final root = node('root', children: [leaf]);
+      final scene = Scene3D(nodes: [root]);
+      final before = scene.boundingBox;
+      final revision = scene.revision;
+
+      expect(scene.removeNode(root), isTrue);
+      expect(scene.revision, greaterThan(revision));
+      expect(scene.allNodes, isEmpty);
+      expect(scene.boundingBox, (Vec3.zero, Vec3.zero));
+      expect(scene.removeNode(root), isFalse);
+      expect(before.$2.x, greaterThan(0));
+    });
+
+    test('GLB reflects reparented hierarchy rather than authored child lists', () {
+      final child = node('child');
+      final root = node('root', children: [child]);
+      final otherRoot = node('other');
+      final scene = Scene3D(nodes: [root, otherRoot]);
+      scene.reparent(child, newParent: otherRoot);
+
+      final bytes = GlbWriter.build(scene);
+      final jsonLength = ByteData.sublistView(bytes).getUint32(12, Endian.little);
+      final json = jsonDecode(
+        utf8.decode(bytes.sublist(20, 20 + jsonLength)).trim(),
+      ) as Map<String, dynamic>;
+      final nodes = json['nodes'] as List;
+      expect((json['scenes'] as List).single['nodes'], [0, 2]);
+      expect((nodes[0] as Map).containsKey('children'), isFalse);
+      expect((nodes[2] as Map)['children'], [1]);
+    });
+  });
+
 }
