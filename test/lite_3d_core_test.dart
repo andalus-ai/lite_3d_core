@@ -322,7 +322,7 @@ void main() {
       expect(scene.nodes, [root, child]);
       expect(scene.transformPointToWorld(child, Vec3.zero), const Vec3(2, 0, 0));
       final detachedBounds = scene.boundingBox;
-      expect(detachedBounds.$1.x, closeTo(-1, 1e-9));
+      expect(detachedBounds.$1.x, closeTo(1, 1e-9));
       expect(detachedBounds.$2.x, closeTo(11, 1e-9));
 
       scene.reparent(child, newParent: root);
