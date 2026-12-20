@@ -37,7 +37,7 @@ class Scene3D {
     List<Entity>? entities,
   }) : _nodes = List.from(nodes ?? []),
        _entities = List.from(entities ?? []) {
-    // Sync nodes from entities if entities provided
+    _indexInitialHierarchy();
     _syncNodesFromEntities();
   }
 
@@ -51,6 +51,34 @@ class Scene3D {
 
   // New ECS support
   final List<Entity> _entities;
+
+  final Map<Node3D, List<Node3D>> _childrenByNode = {};
+  final Map<Node3D, Node3D?> _parentByNode = {};
+  final Map<Node3D, List<Node3D>> _ancestorCache = {};
+  (Vec3, Vec3)? _boundsCache;
+  int _revision = 0;
+
+  int get revision => _revision;
+
+  void _invalidateDerivedData() {
+    _revision++;
+    _ancestorCache.clear();
+    _boundsCache = null;
+  }
+
+  void _indexInitialHierarchy() {
+    final visiting = <Node3D>{};
+    final visited = <Node3D>{};
+    void visit(Node3D node, Node3D? parent) {
+      if (!visiting.add(node)) throw StateError('Cycle at ${node.name}');
+      if (!visited.add(node)) throw StateError('Node has multiple parents: ${node.name}');
+      _parentByNode[node] = parent;
+      _childrenByNode[node] = List<Node3D>.from(node.children);
+      for (final child in node.children) { visit(child, node); }
+      visiting.remove(node);
+    }
+    for (final root in _nodes) { visit(root, null); }
+  }
 
   /// Gets all nodes (backward compatible)
   List<Node3D> get nodes => List.unmodifiable(_nodes);
