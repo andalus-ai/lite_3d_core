@@ -22,6 +22,7 @@ class Node3D {
     this.datumId,
     this.seriesId,
     this.animatable = true,
+    this.children = const [],
   });
 
   final String name;
@@ -48,6 +49,10 @@ class Node3D {
 
   /// Whether [GlbWriter] includes this node in entrance animation.
   final bool animatable;
+
+  /// Optional child nodes. Empty by default, preserving the flat-scene path.
+  /// A node tree must not contain cycles or reuse one node under multiple parents.
+  final List<Node3D> children;
 
   /// Transforms a local-space point into scene/world space.
   Vec3 transformPoint(Vec3 point) {
