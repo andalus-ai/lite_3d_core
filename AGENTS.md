@@ -21,3 +21,12 @@
 - Run `dart format`, `flutter analyze`, and `flutter test` when a Flutter/Dart SDK is available.
 - Do not claim validation passed unless the commands actually ran; record unavailable tooling as a limitation.
 - For downstream integration changes, validate `lite_3d_core`, `tenun_3d_core`, and `tenun_3d` together.
+
+
+## Scene hierarchy and lifecycle
+- Flat scenes remain the default: nodes have no children unless hierarchy is explicitly supplied.
+- A scene graph is a tree. Do not create cycles or reuse one Node3D instance under multiple parents.
+- Node transforms are local to their parent; world transforms compose child-to-parent.
+- Scene3D.allNodes is a depth-first snapshot; scene.nodes continues to mean root nodes.
+- ECS-to-Node3D conversion is a one-time snapshot at Scene3D construction/addEntity time. Mutating ECS components later does not live-update the scene; rebuild or explicitly re-add through a future synchronization API.
+- Bounds and GLB export must include descendants while preserving local transforms and parent-child relationships.
