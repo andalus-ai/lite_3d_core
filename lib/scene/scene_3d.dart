@@ -84,89 +84,115 @@ class Scene3D {
   List<Node3D> get nodes => List.unmodifiable(_nodes);
 
   /// Returns the depth-first node list, including descendants.
-  ///
-  /// The returned list is a snapshot. Cycles and shared child instances are
-  /// rejected because glTF and world-transform semantics require a tree.
   List<Node3D> get allNodes {
     final result = <Node3D>[];
-    final visiting = <Node3D>{};
-    final visited = <Node3D>{};
     void visit(Node3D node) {
-      if (visiting.contains(node)) {
-        throw StateError('Scene graph cycle detected at node ${node.name}');
-      }
-      if (!visited.add(node)) {
-        throw StateError('Node instance ${node.name} has more than one parent');
-      }
-      visiting.add(node);
       result.add(node);
-      for (final child in node.children) {
-        visit(child);
-      }
-      visiting.remove(node);
+      for (final child in childrenOf(node)) { visit(child); }
     }
-    for (final root in _nodes) {
-      visit(root);
-    }
+    for (final root in _nodes) { visit(root); }
     return List.unmodifiable(result);
   }
 
-  /// Transforms [point] through [ancestors] from the immediate parent outward.
+  List<Node3D> childrenOf(Node3D node) {
+    _requireMember(node);
+    return List.unmodifiable(_childrenByNode[node] ?? const <Node3D>[]);
+  }
+
+  Node3D? parentOf(Node3D node) {
+    _requireMember(node);
+    return _parentByNode[node];
+  }
+
+  void _requireMember(Node3D node) {
+    if (!_parentByNode.containsKey(node)) throw ArgumentError('Node is not part of this scene');
+  }
+
+  List<Node3D> _ancestorsOf(Node3D node) {
+    _requireMember(node);
+    return _ancestorCache.putIfAbsent(node, () {
+      final result = <Node3D>[];
+      var parent = _parentByNode[node];
+      while (parent != null) {
+        result.add(parent);
+        parent = _parentByNode[parent];
+      }
+      return List.unmodifiable(result);
+    });
+  }
+
   Vec3 transformPointToWorld(Node3D node, Vec3 point) {
     var transformed = node.transformPoint(point);
-    final chain = <Node3D>[];
-    final visiting = <Node3D>{};
-    bool find(Node3D current, List<Node3D> path) {
-      if (!visiting.add(current)) {
-        throw StateError('Scene graph cycle detected at node ${current.name}');
-      }
-      try {
-        if (identical(current, node)) {
-          chain.addAll(path);
-          return true;
-        }
-        for (final child in current.children) {
-          if (find(child, [...path, current])) return true;
-        }
-        return false;
-      } finally {
-        visiting.remove(current);
-      }
-    }
-
-    var found = false;
-    for (final root in _nodes) {
-      if (find(root, [])) {
-        found = true;
-        break;
-      }
-    }
-    if (!found) {
-      throw ArgumentError('Node is not part of this scene');
-    }
-    for (final parent in chain.reversed) {
+    for (final parent in _ancestorsOf(node)) {
       transformed = parent.transformPoint(transformed);
     }
     return transformed;
   }
 
+  /// Adds a node and its authored subtree as a new scene root.
+  void addNode(Node3D node) {
+    if (_parentByNode.containsKey(node)) throw ArgumentError('Node is already in this scene');
+    _registerSubtree(node, null, <Node3D>{}, <Node3D>{});
+    _nodes.add(node);
+    _invalidateDerivedData();
+  }
+
+  void _registerSubtree(Node3D node, Node3D? parent, Set<Node3D> visiting, Set<Node3D> visited) {
+    if (!visiting.add(node)) throw StateError('Cycle at ${node.name}');
+    if (!visited.add(node) || _parentByNode.containsKey(node)) throw StateError('Node has multiple parents: ${node.name}');
+    _parentByNode[node] = parent;
+    _childrenByNode[node] = List<Node3D>.from(node.children);
+    for (final child in node.children) { _registerSubtree(child, node, visiting, visited); }
+    visiting.remove(node);
+  }
+
+  /// Moves a node under a parent, or to the root when newParent is null.
+  void reparent(Node3D node, {Node3D? newParent}) {
+    _requireMember(node);
+    if (newParent != null) {
+      _requireMember(newParent);
+      if (identical(node, newParent)) throw ArgumentError('A node cannot parent itself');
+      var ancestor = newParent;
+      while (ancestor != null) {
+        if (identical(ancestor, node)) throw StateError('Reparenting would create a cycle');
+        ancestor = _parentByNode[ancestor];
+      }
+    }
+    final oldParent = _parentByNode[node];
+    if (identical(oldParent, newParent)) return;
+    if (oldParent == null) { _nodes.remove(node); } else { _childrenByNode[oldParent]!.remove(node); }
+    _parentByNode[node] = newParent;
+    if (newParent == null) { _nodes.add(node); } else { _childrenByNode[newParent]!.add(node); }
+    _invalidateDerivedData();
+  }
+
+  /// Removes a node and its complete descendant subtree.
+  bool removeNode(Node3D node) {
+    if (!_parentByNode.containsKey(node)) return false;
+    final parent = _parentByNode[node];
+    if (parent == null) { _nodes.remove(node); } else { _childrenByNode[parent]!.remove(node); }
+    void removeSubtree(Node3D current) {
+      final children = List<Node3D>.from(_childrenByNode[current] ?? const <Node3D>[]);
+      for (final child in children) { removeSubtree(child); }
+      _childrenByNode.remove(current);
+      _parentByNode.remove(current);
+    }
+    removeSubtree(node);
+    _invalidateDerivedData();
+    return true;
+  }
   /// Gets all entities (new ECS approach)
   List<Entity> get entities => List.unmodifiable(_entities);
 
   /// Gets all meshes in the scene
-  List<MeshData> get meshes => _nodes.map((n) => n.mesh).toList();
+  List<MeshData> get meshes => allNodes.map((n) => n.mesh).toList();
 
   /// Gets all materials in the scene
-  List<Material3D> get materials => _nodes.map((n) => n.material).toList();
+  List<Material3D> get materials => allNodes.map((n) => n.material).toList();
 
-  /// Adds a node (backward compatible)
-  void addNode(Node3D node) {
-    _nodes.add(node);
-  }
-
-  /// Adds multiple nodes
+  /// Adds multiple nodes as scene roots.
   void addNodes(List<Node3D> nodes) {
-    _nodes.addAll(nodes);
+    for (final node in nodes) { addNode(node); }
   }
 
   /// Adds an entity (new ECS approach)
@@ -232,7 +258,7 @@ class Scene3D {
         animatable: true,
         // Remove entityId - Node3D doesn't have this parameter
       );
-      _nodes.add(node);
+      addNode(node);
     }
   }
 
@@ -249,7 +275,9 @@ class Scene3D {
   /// pivot/scale/rotation/translation contract. This is conservative for the
   /// mesh and exact for its local AABB under an affine transform.
   (Vec3 min, Vec3 max) get boundingBox {
-    if (_nodes.isEmpty) return (Vec3.zero, Vec3.zero);
+    final cached = _boundsCache;
+    if (cached != null) return cached;
+    if (_nodes.isEmpty) return _boundsCache = (Vec3.zero, Vec3.zero);
 
     var minX = double.infinity, minY = double.infinity, minZ = double.infinity;
     var maxX = double.negativeInfinity,
@@ -275,7 +303,7 @@ class Scene3D {
       }
     }
 
-    return (Vec3(minX, minY, minZ), Vec3(maxX, maxY, maxZ));
+    return _boundsCache = (Vec3(minX, minY, minZ), Vec3(maxX, maxY, maxZ));
   }
 
   /// Gets the scene radius (for camera positioning)
