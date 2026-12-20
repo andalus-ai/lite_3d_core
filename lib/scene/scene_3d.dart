@@ -138,12 +138,23 @@ class Scene3D {
   }
 
   void _registerSubtree(Node3D node, Node3D? parent, Set<Node3D> visiting, Set<Node3D> visited) {
-    if (!visiting.add(node)) throw StateError('Cycle at ${node.name}');
-    if (!visited.add(node) || _parentByNode.containsKey(node)) throw StateError('Node has multiple parents: ${node.name}');
-    _parentByNode[node] = parent;
-    _childrenByNode[node] = List<Node3D>.from(node.children);
-    for (final child in node.children) { _registerSubtree(child, node, visiting, visited); }
-    visiting.remove(node);
+    final ordered = <(Node3D, Node3D?)>[];
+    void validate(Node3D current, Node3D? currentParent) {
+      if (!visiting.add(current)) throw StateError('Cycle at ${current.name}');
+      if (!visited.add(current) || _parentByNode.containsKey(current)) {
+        throw StateError('Node has multiple parents: ${current.name}');
+      }
+      ordered.add((current, currentParent));
+      for (final child in current.children) {
+        validate(child, current);
+      }
+      visiting.remove(current);
+    }
+    validate(node, parent);
+    for (final entry in ordered) {
+      _parentByNode[entry.$1] = entry.$2;
+      _childrenByNode[entry.$1] = List<Node3D>.from(entry.$1.children);
+    }
   }
 
   /// Moves a node under a parent, or to the root when newParent is null.
