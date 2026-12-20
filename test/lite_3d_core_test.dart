@@ -186,4 +186,108 @@ void main() {
       expect(exportedNode['scale'], [2, 1, 1]);
     });
   });
+
+  group('Hierarchical Scene3D', () {
+    final material = Material3D(baseColor: [1, 1, 1, 1]);
+
+    test('composes child local transform through its parent', () {
+      final child = Node3D(
+        name: 'child',
+        mesh: MeshBuilder.cuboid(sizeX: 2, sizeY: 2, sizeZ: 2),
+        material: material,
+        translation: const Vec3(2, 0, 0),
+      );
+      final root = Node3D(
+        name: 'root',
+        mesh: MeshBuilder.cuboid(sizeX: 1, sizeY: 1, sizeZ: 1),
+        material: material,
+        translation: const Vec3(10, 0, 0),
+        children: [child],
+      );
+      final scene = Scene3D(nodes: [root]);
+
+      expect(scene.nodes, [root]);
+      expect(scene.allNodes, [root, child]);
+      expect(
+        scene.transformPointToWorld(child, Vec3.zero),
+        const Vec3(12, 0, 0),
+      );
+    });
+
+    test('world bounds include descendants and ancestor transforms', () {
+      final child = Node3D(
+        name: 'child',
+        mesh: MeshBuilder.cuboid(sizeX: 2, sizeY: 2, sizeZ: 2),
+        material: material,
+        translation: const Vec3(2, 0, 0),
+      );
+      final root = Node3D(
+        name: 'root',
+        mesh: MeshBuilder.cuboid(sizeX: 1, sizeY: 1, sizeZ: 1),
+        material: material,
+        translation: const Vec3(10, 0, 0),
+        children: [child],
+      );
+      final (min, max) = Scene3D(nodes: [root]).boundingBox;
+
+      expect(min.x, closeTo(1, 1e-9));
+      expect(max.x, closeTo(13, 1e-9));
+    });
+
+    test('GLB preserves child links and exports local child transforms', () {
+      final child = Node3D(
+        name: 'child',
+        mesh: MeshBuilder.cuboid(sizeX: 1, sizeY: 1, sizeZ: 1),
+        material: material,
+        translation: const Vec3(2, 0, 0),
+      );
+      final root = Node3D(
+        name: 'root',
+        mesh: MeshBuilder.cuboid(sizeX: 1, sizeY: 1, sizeZ: 1),
+        material: material,
+        translation: const Vec3(10, 0, 0),
+        children: [child],
+      );
+      final bytes = GlbWriter.build(Scene3D(nodes: [root]));
+      final jsonLength = ByteData.sublistView(bytes).getUint32(
+        12,
+        Endian.little,
+      );
+      final json = jsonDecode(
+        utf8.decode(bytes.sublist(20, 20 + jsonLength)).trim(),
+      ) as Map<String, dynamic>;
+      final nodes = json['nodes'] as List;
+
+      expect((json['scenes'] as List).single['nodes'], [0]);
+      expect((nodes[0] as Map)['children'], [1]);
+      expect((nodes[0] as Map)['translation'][0], 10);
+      expect((nodes[1] as Map)['translation'][0], 2);
+    });
+
+    test('rejects a node instance reused under multiple parents', () {
+      final shared = Node3D(
+        name: 'shared',
+        mesh: MeshBuilder.cuboid(sizeX: 1, sizeY: 1, sizeZ: 1),
+        material: material,
+      );
+      final first = Node3D(
+        name: 'first',
+        mesh: shared.mesh,
+        material: material,
+        children: [shared],
+      );
+      final second = Node3D(
+        name: 'second',
+        mesh: shared.mesh,
+        material: material,
+        children: [shared],
+      );
+
+      expect(
+        () => Scene3D(nodes: [first, second]).allNodes,
+        throwsStateError,
+      );
+    });
+  });
+
 }
