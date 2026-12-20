@@ -55,6 +55,61 @@ class Scene3D {
   /// Gets all nodes (backward compatible)
   List<Node3D> get nodes => List.unmodifiable(_nodes);
 
+  /// Returns the depth-first node list, including descendants.
+  ///
+  /// The returned list is a snapshot. Cycles and shared child instances are
+  /// rejected because glTF and world-transform semantics require a tree.
+  List<Node3D> get allNodes {
+    final result = <Node3D>[];
+    final visiting = <Node3D>{};
+    final visited = <Node3D>{};
+    void visit(Node3D node) {
+      if (visiting.contains(node)) {
+        throw StateError('Scene graph cycle detected at node ${node.name}');
+      }
+      if (!visited.add(node)) {
+        throw StateError('Node instance ${node.name} has more than one parent');
+      }
+      visiting.add(node);
+      result.add(node);
+      for (final child in node.children) {
+        visit(child);
+      }
+      visiting.remove(node);
+    }
+    for (final root in _nodes) {
+      visit(root);
+    }
+    return List.unmodifiable(result);
+  }
+
+  /// Transforms [point] through [ancestors] from the immediate parent outward.
+  Vec3 transformPointToWorld(Node3D node, Vec3 point) {
+    var transformed = node.transformPoint(point);
+    final chain = <Node3D>[];
+    final visiting = <Node3D>{};
+    void find(Node3D current, List<Node3D> path) {
+      if (!visiting.add(current)) {
+        throw StateError('Scene graph cycle detected at node ${current.name}');
+      }
+      if (identical(current, node)) {
+        chain.addAll(path);
+        return;
+      }
+      for (final child in current.children) {
+        find(child, [...path, current]);
+      }
+      visiting.remove(current);
+    }
+    for (final root in _nodes) {
+      find(root, []);
+    }
+    for (final parent in chain.reversed) {
+      transformed = parent.transformPoint(transformed);
+    }
+    return transformed;
+  }
+
   /// Gets all entities (new ECS approach)
   List<Entity> get entities => List.unmodifiable(_entities);
 
@@ -161,10 +216,10 @@ class Scene3D {
         maxY = double.negativeInfinity,
         maxZ = double.negativeInfinity;
 
-    for (final node in _nodes) {
+    for (final node in allNodes) {
       final (localMin, localMax) = GeometryOps.boundingBox(node.mesh);
       for (var corner = 0; corner < 8; corner++) {
-        final point = node.transformPoint(
+        final point = transformPointToWorld(node,
           Vec3(
             (corner & 1) == 0 ? localMin.x : localMax.x,
             (corner & 2) == 0 ? localMin.y : localMax.y,
