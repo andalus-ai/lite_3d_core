@@ -33,6 +33,7 @@ class GlbWriter {
     final meshes = <Map<String, dynamic>>[];
     final materials = <Map<String, dynamic>>[];
     final nodes = <Map<String, dynamic>>[];
+    final nodeIndexByIdentity = <Object, int>{};
     final materialIndexByMaterial = <Material3D, int>{};
     var byteOffset = 0;
 
@@ -76,7 +77,7 @@ class GlbWriter {
       });
     }
 
-    for (final node in scene.nodes) {
+    for (final node in scene.allNodes) {
       final mesh = node.mesh;
 
       // POSITION accessor (needs min/max per spec).
@@ -156,6 +157,7 @@ class GlbWriter {
       });
 
       final gltfTranslation = node.gltfTranslation;
+      nodeIndexByIdentity[node] = nodes.length;
       nodes.add({
         'name': node.name,
         'mesh': meshIdx,
@@ -170,6 +172,17 @@ class GlbWriter {
       });
     }
 
+    // Preserve the authored tree in glTF. Node transforms remain local;
+    // the glTF runtime composes parent transforms at traversal time.
+    for (final node in scene.allNodes) {
+      final index = nodeIndexByIdentity[node]!;
+      if (node.children.isNotEmpty) {
+        nodes[index]['children'] = node.children
+            .map((child) => nodeIndexByIdentity[child]!)
+            .toList();
+      }
+    }
+
     final bin = binBuilder.toBytes();
 
     final gltfJson = <String, dynamic>{
@@ -178,7 +191,7 @@ class GlbWriter {
       'scenes': [
         {
           'name': scene.name,
-          'nodes': List<int>.generate(nodes.length, (i) => i),
+          'nodes': scene.nodes.map((node) => nodeIndexByIdentity[node]!).toList(),
         },
       ],
       'nodes': nodes,
