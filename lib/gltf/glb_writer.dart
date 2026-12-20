@@ -172,7 +172,7 @@ class GlbWriter {
       });
     }
 
-    // Preserve the authored tree in glTF. Node transforms remain local;
+    // Preserve the current scene topology in glTF. Node transforms remain local;
     // the glTF runtime composes parent transforms at traversal time.
     for (final node in scene.allNodes) {
       final index = nodeIndexByIdentity[node]!;
